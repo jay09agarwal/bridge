@@ -1,0 +1,914 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bridge Score Tracker</title>
+<meta name="description" content="Duplicate bridge score tracker for a single 2v2 table. Works offline.">
+<meta name="theme-color" content="#0f6b45">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bridge Score">
+<style>
+:root{
+  --bg:#f2f4f1;--card:#ffffff;--text:#16201a;--muted:#5d6b63;--line:#dde3de;
+  --accent:#0f6b45;--accent-ink:#ffffff;--accent-soft:#e2f0e8;
+  --red:#c8102e;--blacksuit:#16201a;--vul:#d0213a;--novul-bg:#ffffff;--novul-ink:#2a332e;
+  --chip:#edf1ee;--pos:#0f7a4c;--neg:#c8102e;--hdr:#0f6b45;--hdr-ink:#ffffff;--hdr-muted:#cfe6d9;
+  --shadow:0 1px 2px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.05);
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);
+}
+[data-theme="dark"]{
+  --bg:#0d1210;--card:#17201b;--text:#e7eee9;--muted:#98a79e;--line:#28332d;
+  --accent:#36b27b;--accent-ink:#04110a;--accent-soft:#1b3328;
+  --red:#ff5d70;--blacksuit:#e7eee9;--vul:#e1374d;--novul-bg:#f4f4f4;--novul-ink:#1c1c1c;
+  --chip:#212b26;--pos:#4fd197;--neg:#ff6b7c;--hdr:#112b1f;--hdr-ink:#e7eee9;--hdr-muted:#9fc4b0;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);overflow-x:hidden}
+html{scroll-padding-top:200px;scroll-padding-bottom:140px}
+body{font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+input{font:inherit}
+.wrap{max-width:560px;margin:0 auto;padding:0 12px}
+.hidden{display:none!important}
+.muted{color:var(--muted)}
+.red{color:var(--red)}.blk{color:var(--blacksuit)}
+
+/* ---------- buttons ---------- */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;padding:10px 16px;
+  border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:16px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.btn.primary:disabled{opacity:.4}
+.btn.danger{color:var(--neg)}
+.btn.big{min-height:64px;font-size:18px;border-radius:18px;box-shadow:var(--shadow)}
+.btn:active:not(:disabled){transform:scale(.985)}
+.icon-btn{width:44px;height:44px;border-radius:12px;border:0;background:transparent;font-size:24px;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;flex:none}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* ---------- home ---------- */
+.home-top{background:var(--hdr);color:var(--hdr-ink);padding-top:var(--safe-t)}
+.home-top .wrap{display:flex;align-items:center;gap:10px;min-height:60px}
+.brand{font-weight:800;font-size:20px;letter-spacing:.2px;flex:1}
+.logo{display:inline-flex;width:34px;height:34px;border-radius:9px;background:#fff;color:#0f6b45;align-items:center;justify-content:center;
+  margin-right:8px;font-size:22px;vertical-align:middle}
+main.wrap{padding-top:14px;padding-bottom:calc(28px + var(--safe-b))}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 4px 8px}
+.gcard{position:relative;display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);
+  border-radius:16px;padding:12px 52px 12px 14px;margin-bottom:10px;box-shadow:var(--shadow)}
+.gtitle{font-weight:700;margin-bottom:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.status{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.status.done{background:var(--chip);color:var(--muted)}
+.gscore{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.gscore span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.gmeta{font-size:12px;color:var(--muted);margin-top:6px}
+.gcard .more{position:absolute;top:6px;right:4px}
+.empty{padding:22px 14px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 12px;box-shadow:var(--shadow);margin-bottom:12px}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
+.set-row+.set-row{border-top:1px solid var(--line)}
+.set-row .seg{flex:none;width:210px}
+.switch{width:52px;height:32px;border-radius:99px;border:0;background:var(--line);position:relative;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.switch[aria-checked="true"]{background:var(--accent)}
+.switch[aria-checked="true"]::after{left:23px}
+.note{font-size:13px;color:var(--muted);margin:6px 2px 0}
+
+/* ---------- setup ---------- */
+.field{display:block;margin:10px 0}
+.field span{display:block;font-size:13px;color:var(--muted);margin:0 2px 4px}
+.field input{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px}
+.field input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.side-h{display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:2px}
+.side-tag{font-size:12px;font-weight:800;padding:3px 8px;border-radius:8px;background:var(--accent-soft);color:var(--accent)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two .field{margin:4px 0}
+
+/* ---------- play header ---------- */
+.top{position:sticky;top:0;z-index:20;background:var(--hdr);color:var(--hdr-ink);padding-top:var(--safe-t);box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.row1{display:flex;align-items:center;gap:4px;min-height:42px}
+.row1 .title{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.row1 .icon-btn{color:var(--hdr-ink)}
+.wake{font-size:13px;color:var(--hdr-muted);padding:0 4px;white-space:nowrap}
+.row2{display:grid;grid-template-columns:auto 1fr 1.25fr auto;gap:6px;align-items:stretch;padding:0 0 6px}
+.kv{background:rgba(255,255,255,.1);border-radius:10px;padding:3px 8px;min-width:0}
+.kv small,.vulbox small{display:block;font-size:11px;color:var(--hdr-muted);text-transform:uppercase;letter-spacing:.06em}
+.kv b{font-size:18px;white-space:nowrap}
+.kv b em{font-style:normal;font-size:12px;font-weight:700;color:var(--hdr-muted);margin-left:2px}
+.bno{background:#fff;color:#0f6b45;border-radius:10px;padding:4px 10px;text-align:center;min-width:54px}
+.bno small{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.bno b{font-size:22px;line-height:1}
+.vulbox{background:rgba(255,255,255,.1);border:0;border-radius:10px;padding:4px 8px;color:inherit;text-align:left}
+.pills{display:flex;gap:4px;margin-top:2px}
+.pill{font-style:normal;font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:var(--novul-bg);color:var(--novul-ink);border:1px solid #cfd6d2;white-space:nowrap}
+.pill.vul{background:var(--vul);color:#fff;border-color:var(--vul)}
+.ovr{color:#ffd166;font-weight:800;margin-left:2px}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-bottom:6px}
+.tot{border-radius:10px;padding:3px 10px;background:rgba(255,255,255,.1);display:flex;justify-content:space-between;align-items:baseline;gap:6px;min-width:0}
+.tot span{font-size:12px;color:var(--hdr-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tot span b{color:var(--hdr-ink)}
+.tot strong{font-size:20px;font-variant-numeric:tabular-nums}
+.tot.lead{background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--card);color:var(--text);border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:transparent;min-height:40px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent}
+.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* ---------- entry ---------- */
+main.wrap.entry{padding-top:8px;padding-bottom:calc(130px + var(--safe-b))}
+.sec{padding:7px 0}
+.sec+.sec{border-top:1px solid var(--line)}
+.sec.inline{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sec.inline .lbl{margin:0 2px}
+.sec.inline .seg{flex:0 1 220px}
+.lbl{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 2px 6px}
+.lbl em{font-style:normal;text-transform:none;letter-spacing:0;font-weight:600;color:var(--text)}
+.seats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.seat{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;min-width:0}
+.seat .dot{width:50px;height:50px;border-radius:50%;border:2px solid var(--line);background:var(--chip);display:flex;align-items:center;justify-content:center;
+  font-size:22px;font-weight:800;position:relative}
+.seat .nm{font-size:11.5px;line-height:1.1;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat[aria-checked="true"] .dot{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.seat .dl{position:absolute;bottom:-4px;right:-4px;font-size:10px;font-weight:800;background:#ffd166;color:#3a2a00;border-radius:6px;padding:1px 4px}
+.declinfo{margin-top:6px;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);text-align:center;min-height:19px}
+.declinfo b{color:var(--text)}
+.seg{display:grid;gap:6px}
+.c3{grid-template-columns:repeat(3,1fr)}.c5{grid-template-columns:repeat(5,1fr)}.c7{grid-template-columns:repeat(7,1fr)}.c8{grid-template-columns:repeat(7,1fr) 1.6fr}
+.opt{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--chip);font-weight:700;font-size:18px;padding:0 2px;min-width:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.opt small{font-size:11px;font-weight:700;margin-top:2px}
+.opt[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.opt[aria-pressed="true"] .red,.opt[aria-pressed="true"] .blk,.opt[aria-pressed="true"] small{color:var(--accent-ink)!important}
+.opt.need{box-shadow:inset 0 0 0 2px var(--accent)}
+.opt.pass{font-size:15px}
+.opt.suit{font-size:26px}
+.opt.suit.nt{font-size:18px}
+.dim{opacity:.38}
+.small-opt{font-size:15px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.editbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff4d6;color:#4a3700;border:1px solid #f2d27a;border-radius:12px;padding:6px 6px 6px 12px;margin-bottom:10px;font-weight:600}
+.editbar button{border:0;background:#fff;border-radius:10px;min-height:38px;padding:0 12px;font-weight:700;color:#4a3700}
+
+/* ---------- bottom bar ---------- */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--card);border-top:1px solid var(--line);padding:6px 0 calc(8px + var(--safe-b));box-shadow:0 -4px 16px rgba(0,0,0,.08)}
+.preview{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;margin-bottom:6px}
+.pv-l{min-width:0}
+.pv-c{font-weight:800;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-s{font-size:13px;color:var(--muted)}
+.pv-r{text-align:right;flex:none}
+.pv-r small{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.pv-r b{font-size:24px;font-variant-numeric:tabular-nums}
+
+/* ---------- history ---------- */
+main.wrap.hist{padding-top:12px;padding-bottom:calc(30px + var(--safe-b))}
+.hrow{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.hrow:active{background:var(--chip)}
+.hb{width:40px;height:40px;border-radius:10px;background:var(--chip);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px}
+.hmain{min-width:0}
+.hc{font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc small{font-weight:600;color:var(--muted);font-size:13px}
+.hs{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:3px;align-items:center}
+.hs .pill{font-size:10.5px;padding:1px 4px}
+.hpts{text-align:right;font-variant-numeric:tabular-nums}
+.hpts small{display:block;font-size:11px;font-weight:800;color:var(--muted)}
+.hpts b{font-size:18px}
+.rel{font-size:12px;font-weight:800;padding:1px 6px;border-radius:6px;margin-left:4px;vertical-align:2px}
+.rel.pos{background:var(--accent-soft)}
+.rel.neg{background:rgba(200,16,46,.12)}
+.hist-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.hist-actions .btn{min-height:44px;font-size:15px}
+.sum-card{text-align:center}
+.sum-card .win{font-size:20px;font-weight:800;margin:6px 0 2px}
+.sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.sum-grid div{background:var(--chip);border-radius:12px;padding:10px}
+.sum-grid small{display:block;color:var(--muted);font-size:12px;font-weight:700}
+.sum-grid b{font-size:26px;font-variant-numeric:tabular-nums}
+.stack>*+*{margin-top:8px}
+
+/* ---------- sheet / toast ---------- */
+.sheet-bg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;animation:fade .12s ease-out}
+.sheet{width:100%;max-width:560px;background:var(--card);border-radius:20px 20px 0 0;padding:14px 14px calc(16px + var(--safe-b));animation:up .16s ease-out;max-height:85vh;overflow:auto}
+.sheet h3{margin:4px 4px 12px;font-size:17px}
+.sheet p{margin:0 4px 14px;color:var(--muted)}
+.sheet .btn+.btn{margin-top:8px}
+@keyframes up{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + var(--safe-b));z-index:60;background:#1b2520;color:#fff;border-radius:12px;
+  padding:8px 8px 8px 14px;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 24px);box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:15px}
+.toast.low{bottom:calc(20px + var(--safe-b))}
+.toast button{border:0;background:#36b27b;color:#04110a;border-radius:9px;min-height:36px;padding:0 12px;font-weight:800}
+@media (max-width:360px){
+  .seat .dot{width:46px;height:46px}
+  .opt{font-size:16px}.opt.suit{font-size:23px}
+  .row2{gap:6px}.kv b{font-size:16px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<input type="file" id="importFile" accept="application/json,.json" class="hidden">
+<script>
+"use strict";
+// ======================================================================
+// SCORING-START  (pure functions — verified against the duplicate chart)
+// ======================================================================
+const SEATS = ['N','E','S','W'];
+const VUL_CYCLE = ['None','NS','EW','Both','NS','EW','Both','None','EW','Both','None','NS','Both','None','NS','EW'];
+function dealerFor(n){ return SEATS[(n-1) % 4]; }
+function vulFor(n){ return VUL_CYCLE[(n-1) % 16]; }
+function sideOf(seat){ return (seat==='N'||seat==='S') ? 'NS' : 'EW'; }
+function otherSide(side){ return side==='NS' ? 'EW' : 'NS'; }
+function lhoOf(seat){ return SEATS[(SEATS.indexOf(seat)+1) % 4]; }
+function isVul(vul, side){ return vul==='Both' || vul===side; }
+
+/** Score from declarer's point of view: positive = declarer's side scores, negative = defenders score.
+ *  level 1-7, strain C/D/H/S/N, mult 1 (undoubled) / 2 (X) / 4 (XX), tricks 0-13, vul boolean (declaring side). */
+function scoreContract(level, strain, mult, tricks, vul){
+  const need = level + 6;
+  const perTrick = (strain==='C' || strain==='D') ? 20 : 30;
+  if (tricks >= need){
+    const trickPts = (strain==='N' ? 40 + 30*(level-1) : perTrick*level) * mult;
+    let s = trickPts;
+    s += trickPts >= 100 ? (vul ? 500 : 300) : 50;             // game or part-score bonus
+    if (level === 6) s += vul ? 750 : 500;                      // small slam
+    if (level === 7) s += vul ? 1500 : 1000;                    // grand slam
+    if (mult === 2) s += 50; else if (mult === 4) s += 100;     // "insult" for making doubled/redoubled
+    const over = tricks - need;
+    s += over * (mult === 1 ? perTrick : (vul ? 200 : 100) * (mult/2));
+    return s;
+  }
+  const down = need - tricks;
+  if (mult === 1) return -down * (vul ? 100 : 50);
+  const doubled = vul ? 200 + (down-1)*300
+                      : 100 + Math.min(down-1, 2)*200 + Math.max(down-3, 0)*300;
+  return -doubled * (mult/2);
+}
+
+/** Full result for a board record {n, passed, decl, level, strain, dbl, tricks, vulOverride}. */
+function boardResult(b){
+  const vul = b.vulOverride || vulFor(b.n);
+  const base = { n:b.n, vul, vulOverridden:!!b.vulOverride, dealer:dealerFor(b.n) };
+  if (b.passed) return { ...base, complete:true, passed:true, ns:0, ew:0, points:0 };
+  if (!b.decl || !b.level || !b.strain || b.tricks == null) return { ...base, complete:false };
+  const side = sideOf(b.decl);
+  const declVul = isVul(vul, side);
+  const mult = b.dbl || 1;
+  const raw = scoreContract(b.level, b.strain, mult, b.tricks, declVul);
+  const winSide = raw >= 0 ? side : otherSide(side);
+  const points = Math.abs(raw);
+  return { ...base, complete:true, passed:false, side, declVul, raw, winSide, points,
+           rel: b.tricks - (b.level + 6), leader: lhoOf(b.decl),
+           ns: winSide==='NS' ? points : 0, ew: winSide==='EW' ? points : 0 };
+}
+// SCORING-END
+// ======================================================================
+
+const VS = '︎'; // force text (not emoji) rendering of suit symbols on iOS
+const SUIT = { C:'♣'+VS, D:'♦'+VS, H:'♥'+VS, S:'♠'+VS, N:'NT' };
+const SUIT_CLASS = { C:'blk', D:'red', H:'red', S:'blk', N:'' };
+const SIDE_LABEL = { NS:'N-S', EW:'E-W' };
+const VUL_LABEL = { None:'None', NS:'N-S', EW:'E-W', Both:'Both' };
+const SEAT_NAME = { N:'North', E:'East', S:'South', W:'West' };
+
+// ---------------- helpers ----------------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n).toLocaleString('en-US');
+const clone = o => JSON.parse(JSON.stringify(o));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const relText = r => r === 0 ? 'Made' : (r > 0 ? '+' + r : '−' + (-r));
+const relShort = r => r === 0 ? '=' : (r > 0 ? '+' + r : '−' + (-r));
+function contractHTML(b){
+  if (b.passed) return 'Passed out';
+  const x = b.dbl===4 ? 'XX' : b.dbl===2 ? 'X' : '';
+  return `${b.level}<span class="${SUIT_CLASS[b.strain]}">${SUIT[b.strain]}</span>${x}`;
+}
+function contractText(b){
+  if (b.passed) return 'Passed out';
+  const x = b.dbl===4 ? 'XX' : b.dbl===2 ? 'X' : '';
+  return `${b.level}${SUIT[b.strain]}${x}`;
+}
+function vulPills(vul){
+  return `<i class="pill ${isVul(vul,'NS')?'vul':''}">N-S</i><i class="pill ${isVul(vul,'EW')?'vul':''}">E-W</i>`;
+}
+function dateStr(ts, withTime){
+  const d = new Date(ts);
+  const o = { day:'numeric', month:'short', year:'numeric' };
+  if (withTime){ o.hour='numeric'; o.minute='2-digit'; }
+  return d.toLocaleString(undefined, o);
+}
+
+// ---------------- storage (IndexedDB with localStorage fallback) ----------------
+const Store = (() => {
+  const LSKEY = 'bst-games';
+  let mode = 'idb', dbp = null;
+  function openDB(){
+    if (!dbp) dbp = new Promise((res, rej) => {
+      if (!('indexedDB' in window)) return rej(new Error('no idb'));
+      const r = indexedDB.open('bridge-score-tracker', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('games', { keyPath:'id' });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return dbp;
+  }
+  function tx(m, fn){
+    return openDB().then(db => new Promise((res, rej) => {
+      const t = db.transaction('games', m); const req = fn(t.objectStore('games'));
+      t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    }));
+  }
+  const ls = {
+    read(){ try { return JSON.parse(localStorage.getItem(LSKEY) || '{}'); } catch(e){ return {}; } },
+    write(o){ localStorage.setItem(LSKEY, JSON.stringify(o)); }
+  };
+  async function guard(idbFn, lsFn){
+    if (mode === 'idb'){ try { return await idbFn(); } catch(e){ console.warn('IndexedDB unavailable, using localStorage', e); mode = 'ls'; } }
+    return lsFn();
+  }
+  return {
+    get mode(){ return mode; },
+    all: () => guard(() => tx('readonly', st => st.getAll()), () => Object.values(ls.read())),
+    put: g => guard(() => tx('readwrite', st => st.put(clone(g))), () => { const o = ls.read(); o[g.id] = clone(g); ls.write(o); }),
+    del: id => guard(() => tx('readwrite', st => st.delete(id)), () => { const o = ls.read(); delete o[id]; ls.write(o); }),
+  };
+})();
+
+const Settings = (() => {
+  const KEY = 'bst-settings';
+  let s = { theme:'auto', wake:true };
+  try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch(e){}
+  return { get: k => s[k], set(k, v){ s[k] = v; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){} } };
+})();
+
+// ---------------- app state ----------------
+const S = { view:'home', games:[], game:null, tab:'entry', edit:null, setupMode:'new' };
+let writeQueue = Promise.resolve();
+function persist(g){
+  g = g || S.game; if (!g) return;
+  g.updatedAt = Date.now();
+  const snap = clone(g);
+  writeQueue = writeQueue.then(() => Store.put(snap)).catch(e => { console.error(e); toast('⚠️ Could not save — export a backup'); });
+  const i = S.games.findIndex(x => x.id === g.id);
+  if (i >= 0) S.games[i] = g; else S.games.push(g);
+}
+const blankDraft = () => ({ passed:false, decl:null, level:null, strain:null, dbl:1, tricks:null, vulOverride:null });
+function newGame(fields){
+  return { id:uid(), app:'bridge-score-tracker', v:1, createdAt:Date.now(), updatedAt:Date.now(), status:'active',
+           ...fields, boards:[], draft:blankDraft(), undo:null };
+}
+const nextN = g => (g.boards.length ? Math.max(...g.boards.map(b => b.n)) : 0) + 1;
+function totals(g){
+  let ns = 0, ew = 0;
+  for (const b of g.boards){ const r = boardResult(b); if (r.complete){ ns += r.ns; ew += r.ew; } }
+  return { ns, ew };
+}
+function teamName(g, side){
+  const t = side === 'NS' ? g.ns : g.ew;
+  if (t.team && t.team.trim()) return t.team.trim();
+  const ps = [t.p1, t.p2].map(x => (x||'').trim()).filter(Boolean);
+  return ps.length ? ps.join(' & ') : (side === 'NS' ? 'North-South' : 'East-West');
+}
+function playerName(g, seat){
+  const m = { N:g.ns.p1, S:g.ns.p2, E:g.ew.p1, W:g.ew.p2 };
+  return (m[seat] || '').trim();
+}
+const form = () => S.edit ? S.edit.form : S.game.draft;
+const formN = () => S.edit ? S.edit.n : nextN(S.game);
+function cleanBoard(n, f){
+  return f.passed ? { n, passed:true, vulOverride:f.vulOverride || null }
+                  : { n, passed:false, decl:f.decl, level:f.level, strain:f.strain, dbl:f.dbl||1, tricks:f.tricks, vulOverride:f.vulOverride || null };
+}
+
+// ---------------- theme & wake lock ----------------
+const mq = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){
+  const t = Settings.get('theme'); const dark = t === 'dark' || (t === 'auto' && mq.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#112b1f' : '#0f6b45';
+}
+mq.addEventListener ? mq.addEventListener('change', applyTheme) : mq.addListener(applyTheme);
+
+let wakeLock = null;
+async function updateWake(){
+  const want = Settings.get('wake') && S.view === 'play' && S.game && S.game.status === 'active' && document.visibilityState === 'visible';
+  if (want && !wakeLock && 'wakeLock' in navigator){
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; refreshWakeBadge(); });
+    } catch(e){ wakeLock = null; }
+  } else if (!want && wakeLock){
+    try { await wakeLock.release(); } catch(e){} wakeLock = null;
+  }
+  refreshWakeBadge();
+}
+function refreshWakeBadge(){ const el = $('#wake'); if (el) el.classList.toggle('hidden', !wakeLock); }
+document.addEventListener('visibilitychange', () => {
+  updateWake();
+  if (document.visibilityState === 'hidden' && S.game) persist();
+});
+
+// ---------------- toast & sheets ----------------
+let toastTimer = null;
+function toast(msg, action){
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  clearTimeout(toastTimer);
+  const t = document.createElement('div');
+  t.className = 'toast' + ((S.view === 'play' && S.tab === 'entry' && S.game && S.game.status === 'active') ? '' : ' low');
+  t.innerHTML = `<span>${esc(msg)}</span>` + (action ? `<button type="button">${esc(action.label)}</button>` : '');
+  if (action) t.querySelector('button').onclick = () => { t.remove(); action.fn(); };
+  document.body.appendChild(t);
+  toastTimer = setTimeout(() => t.remove(), action ? 5000 : 2500);
+}
+function openSheet(html){
+  closeSheet();
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  bg.addEventListener('click', e => { if (e.target === bg) closeSheet(); });
+  document.body.appendChild(bg);
+}
+function closeSheet(){ document.querySelectorAll('.sheet-bg').forEach(x => x.remove()); }
+let confirmResolve = null;
+function askConfirm(title, text, okLabel, danger){
+  return new Promise(res => {
+    confirmResolve = res;
+    openSheet(`<h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}
+      <button class="btn ${danger ? 'danger' : 'primary'}" data-a="confirm" data-v="1">${esc(okLabel)}</button>
+      <button class="btn" data-a="confirm" data-v="0">Cancel</button>`);
+  });
+}
+
+// ---------------- rendering ----------------
+function render(){
+  const app = $('#app');
+  if (S.view === 'home') app.innerHTML = renderHome();
+  else if (S.view === 'setup') app.innerHTML = renderSetup();
+  else if (S.view === 'play') app.innerHTML = renderPlay();
+  updateWake();
+}
+
+function gameCard(g){
+  const t = totals(g); const done = g.status === 'completed';
+  const st = done ? `<span class="status done">Completed · ${g.boards.length} boards</span>` : `<span class="status">Board ${nextN(g)} next</span>`;
+  return `<div class="gcard" data-a="open" data-v="${g.id}" role="button" tabindex="0">
+    <div class="gtitle">${esc(g.title)} ${st}</div>
+    <div class="gscore"><span>N-S · ${esc(teamName(g,'NS'))}</span><b>${fmt(t.ns)}</b></div>
+    <div class="gscore"><span>E-W · ${esc(teamName(g,'EW'))}</span><b>${fmt(t.ew)}</b></div>
+    <div class="gmeta">Updated ${esc(dateStr(g.updatedAt, true))}</div>
+    <button class="icon-btn more" data-a="gameMenu" data-v="${g.id}" aria-label="More">⋯</button>
+  </div>`;
+}
+
+function renderHome(){
+  const games = [...S.games].sort((a,b) => b.updatedAt - a.updatedAt);
+  const active = games.filter(g => g.status !== 'completed'), done = games.filter(g => g.status === 'completed');
+  const th = Settings.get('theme');
+  const themeBtn = v => `<button class="opt small-opt" aria-pressed="${th===v}" data-a="theme" data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`;
+  return `
+  <header class="home-top"><div class="wrap"><div class="brand"><span class="logo">♠${VS}</span>Bridge Score Tracker</div></div></header>
+  <main class="wrap">
+    <button class="btn primary big" data-a="newGame">＋ Start a New Game Tracker</button>
+    <h2>In progress</h2>
+    ${active.length ? active.map(gameCard).join('') : `<div class="empty">No games in progress.</div>`}
+    ${done.length ? `<h2>Completed</h2>${done.map(gameCard).join('')}` : ''}
+    <h2>Settings</h2>
+    <div class="card">
+      <div class="set-row"><span>Theme</span><div class="seg c3">${themeBtn('auto')}${themeBtn('light')}${themeBtn('dark')}</div></div>
+      <div class="set-row"><span>Keep screen awake during play</span>
+        <button class="switch" role="switch" aria-checked="${!!Settings.get('wake')}" data-a="wake" aria-label="Keep screen awake"></button></div>
+    </div>
+    <h2>Backup</h2>
+    <div class="card">
+      <div class="btn-row">
+        <button class="btn" data-a="exportJson">⬇︎ Export backup</button>
+        <button class="btn" data-a="importJson">⬆︎ Import backup</button>
+      </div>
+      <p class="note">Games are saved automatically on this device only${Store.mode === 'ls' ? ' (basic storage mode)' : ''}. Export a JSON backup now and then — it's also how you move games to a new phone.</p>
+    </div>
+  </main>`;
+}
+
+function renderSetup(){
+  const g = S.setupMode === 'edit' ? S.game : null;
+  const v = (side, k) => g ? esc(g[side][k] || '') : '';
+  const defTitle = 'Game · ' + dateStr(Date.now());
+  return `
+  <header class="top"><div class="wrap"><div class="row1">
+    <button class="icon-btn" data-a="${g ? 'backToPlay' : 'home'}" aria-label="Back">‹</button>
+    <div class="title">${g ? 'Edit names' : 'New game'}</div></div></div></header>
+  <main class="wrap">
+    <div class="card">
+      <label class="field"><span>Game name (optional)</span><input id="f-title" value="${g ? esc(g.title) : ''}" placeholder="${esc(defTitle)}" autocomplete="off"></label>
+    </div>
+    <div class="card">
+      <div class="side-h"><span class="side-tag">N-S</span> North-South pair</div>
+      <label class="field"><span>Team name (optional)</span><input id="f-ns-team" value="${v('ns','team')}" placeholder="e.g. The Finessers" autocomplete="off"></label>
+      <div class="two">
+        <label class="field"><span>North</span><input id="f-ns-p1" value="${v('ns','p1')}" placeholder="Player" autocomplete="off"></label>
+        <label class="field"><span>South</span><input id="f-ns-p2" value="${v('ns','p2')}" placeholder="Player" autocomplete="off"></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="side-h"><span class="side-tag">E-W</span> East-West pair</div>
+      <label class="field"><span>Team name (optional)</span><input id="f-ew-team" value="${v('ew','team')}" placeholder="e.g. Grand Slammers" autocomplete="off"></label>
+      <div class="two">
+        <label class="field"><span>East</span><input id="f-ew-p1" value="${v('ew','p1')}" placeholder="Player" autocomplete="off"></label>
+        <label class="field"><span>West</span><input id="f-ew-p2" value="${v('ew','p2')}" placeholder="Player" autocomplete="off"></label>
+      </div>
+    </div>
+    <button class="btn primary big" data-a="${g ? 'saveNames' : 'startGame'}">${g ? 'Save names' : 'Start game · Board 1'}</button>
+  </main>`;
+}
+
+function renderHeader(){
+  const g = S.game, t = totals(g), done = g.status === 'completed';
+  const nsLead = t.ns > t.ew, ewLead = t.ew > t.ns;
+  let row2;
+  if (done){
+    row2 = `<div class="row2" style="grid-template-columns:1fr">
+      <div class="kv"><small>Final</small><b>${g.boards.length} board${g.boards.length===1?'':'s'} played</b></div></div>`;
+  } else {
+    const f = form(), n = formN();
+    const vul = f.vulOverride || vulFor(n);
+    const decl = (!f.passed && f.decl) ? `${f.decl}<em>${SIDE_LABEL[sideOf(f.decl)]}</em>` : (f.passed ? '<em>Passed</em>' : '—');
+    row2 = `<div class="row2">
+      <div class="bno"><small>Board</small><b>${n}</b></div>
+      <div class="kv"><small>Dealer</small><b>${dealerFor(n)}</b></div>
+      <div class="kv"><small>Declarer</small><b>${decl}</b></div>
+      <button class="vulbox" data-a="vulMenu" aria-label="Vulnerability (tap to override)"><small>Vul${f.vulOverride ? '<span class="ovr">*</span>' : ''}</small><span class="pills">${vulPills(vul)}</span></button>
+    </div>`;
+  }
+  const tab1 = done ? ['summary','Summary'] : ['entry', S.edit ? `Edit board ${S.edit.n}` : 'Enter board'];
+  return `<header class="top"><div class="wrap">
+    <div class="row1">
+      <button class="icon-btn" data-a="home" aria-label="Home">‹</button>
+      <div class="title">${esc(g.title)}</div>
+      <span id="wake" class="wake ${wakeLock ? '' : 'hidden'}" title="Screen kept awake">☀︎ awake</span>
+      <button class="icon-btn" data-a="playMenu" aria-label="Game menu">⋯</button>
+    </div>
+    ${row2}
+    <div class="totals">
+      <div class="tot ${nsLead?'lead':''}"><span><b>N-S</b> ${esc(teamName(g,'NS'))}</span><strong>${fmt(t.ns)}</strong></div>
+      <div class="tot ${ewLead?'lead':''}"><span><b>E-W</b> ${esc(teamName(g,'EW'))}</span><strong>${fmt(t.ew)}</strong></div>
+    </div></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="${S.tab===tab1[0]}" data-a="tab" data-v="${tab1[0]}">${tab1[1]}</button>
+      <button role="tab" aria-selected="${S.tab==='history'}" data-a="tab" data-v="history">History · ${g.boards.length}</button>
+    </nav>
+  </header>`;
+}
+
+function renderPlay(){
+  const g = S.game;
+  if (g.status === 'completed' && S.tab === 'entry') S.tab = 'summary';
+  if (g.status !== 'completed' && S.tab === 'summary') S.tab = 'entry';
+  let body = '';
+  if (S.tab === 'entry') body = renderEntry();
+  else if (S.tab === 'summary') body = renderSummary();
+  else body = renderHistory();
+  return renderHeader() + body;
+}
+
+function renderEntry(){
+  const g = S.game, f = form(), n = formN(), P = f.passed;
+  const dealer = dealerFor(n);
+  const seats = SEATS.map(s => `<button class="seat ${P?'dim':''}" role="radio" aria-checked="${!P && f.decl===s}" data-a="decl" data-v="${s}" aria-label="${SEAT_NAME[s]}">
+      <span class="dot">${s}${s===dealer?'<span class="dl">DLR</span>':''}</span><span class="nm">${esc(playerName(g,s) || SEAT_NAME[s])}</span></button>`).join('');
+  const declInfo = (!P && f.decl)
+    ? `<b>${SIDE_LABEL[sideOf(f.decl)]}</b> declaring · ${isVul(f.vulOverride || vulFor(n), sideOf(f.decl)) ? '<b class="neg">Vul</b>' : 'Not vul'} · Opening lead <b>${lhoOf(f.decl)}</b>`
+    : (P ? 'Board passed out — scores 0' : 'Choose who played the contract');
+  const levels = [1,2,3,4,5,6,7].map(l => `<button class="opt ${P?'dim':''}" aria-pressed="${!P && f.level===l}" data-a="level" data-v="${l}">${l}</button>`).join('')
+    + `<button class="opt pass" aria-pressed="${!!P}" data-a="level" data-v="P">Pass</button>`;
+  const strains = ['C','D','H','S','N'].map(s => `<button class="opt suit ${s==='N'?'nt':''} ${P?'dim':''}" aria-pressed="${!P && f.strain===s}" data-a="strain" data-v="${s}" aria-label="${({C:'Clubs',D:'Diamonds',H:'Hearts',S:'Spades',N:'No trump'})[s]}"><span class="${SUIT_CLASS[s]}">${SUIT[s]}</span></button>`).join('');
+  const dbls = [[1,'—'],[2,'X'],[4,'XX']].map(([m,l]) => `<button class="opt ${P?'dim':''}" aria-pressed="${!P && (f.dbl||1)===m}" data-a="dbl" data-v="${m}">${l}</button>`).join('');
+  const need = f.level ? f.level + 6 : null;
+  const tricks = Array.from({length:14}, (_, t) => {
+    const r = need != null ? t - need : null;
+    const sub = r == null ? '' : `<small class="${r>=0?'pos':'neg'}">${relShort(r)}</small>`;
+    return `<button class="opt ${P?'dim':''} ${need===t && f.tricks!==t ?'need':''}" aria-pressed="${!P && f.tricks===t}" data-a="tricks" data-v="${t}">${t}${sub}</button>`;
+  }).join('');
+  const editBar = S.edit ? `<div class="editbar"><span>✎ Editing Board ${S.edit.n}</span><button data-a="cancelEdit">Cancel</button></div>` : '';
+  return `<main class="wrap entry">${editBar}
+    <div class="card">
+      <div class="sec"><div class="lbl">Declarer</div><div class="seats" role="radiogroup">${seats}</div><div class="declinfo">${declInfo}</div></div>
+      <div class="sec"><div class="lbl">Contract level</div><div class="seg c8">${levels}</div></div>
+      <div class="sec"><div class="lbl">Suit / strain</div><div class="seg c5">${strains}</div></div>
+      <div class="sec inline"><div class="lbl">Doubled</div><div class="seg c3">${dbls}</div></div>
+      <div class="sec"><div class="lbl">Tricks won by declarer ${need!=null && !P ? `<em>needs ${need}</em>` : ''}</div><div class="seg c7">${tricks}</div></div>
+    </div>
+  </main>${renderBar()}`;
+}
+
+function renderBar(){
+  const f = form(), n = formN();
+  const r = boardResult(cleanBoard(n, f));
+  let left, right = '';
+  if (f.passed){
+    left = `<div class="pv-c">Board ${n} · Passed out</div><div class="pv-s">Dealer and vulnerability move on</div>`;
+    right = `<small>Score</small><b>0</b>`;
+  } else if (r.complete){
+    left = `<div class="pv-c">${contractHTML(f)} <small class="muted">by ${f.decl}</small> · <span class="${r.rel>=0?'pos':'neg'}">${relText(r.rel)}</span></div>
+            <div class="pv-s">${f.tricks} tricks · ${r.declVul ? 'Vul' : 'Not vul'} · Lead ${r.leader}</div>`;
+    right = `<small>${SIDE_LABEL[r.winSide]}</small><b class="${r.winSide===r.side?'pos':'neg'}">+${fmt(r.points)}</b>`;
+  } else {
+    const miss = [!f.decl && 'declarer', !f.level && 'level', !f.strain && 'strain', f.tricks == null && 'tricks'].filter(Boolean);
+    const partial = f.level ? `${f.level}${f.strain ? `<span class="${SUIT_CLASS[f.strain]}">${SUIT[f.strain]}</span>` : ''}${f.dbl===4?'XX':f.dbl===2?'X':''}${f.decl ? ` <small class="muted">by ${f.decl}</small>` : ''}` : `Board ${n}`;
+    left = `<div class="pv-c">${partial}</div><div class="pv-s">Choose ${miss.join(', ')}</div>`;
+    right = `<small>Score</small><b class="muted">—</b>`;
+  }
+  return `<div class="bar"><div class="wrap">
+    <div class="preview"><div class="pv-l">${left}</div><div class="pv-r">${right}</div></div>
+    <button class="btn primary" data-a="saveBoard" ${r.complete ? '' : 'disabled'}>${S.edit ? `Update Board ${n}` : `Save Board ${n} →`}</button>
+  </div></div>`;
+}
+
+function historyRow(g, b){
+  const r = boardResult(b);
+  const vulTag = `<span class="pills">${vulPills(r.vul)}</span>${r.vulOverridden ? '<span class="ovr" style="color:var(--neg)">*</span>' : ''}`;
+  if (b.passed){
+    return `<button class="hrow" data-a="editBoard" data-v="${b.n}"><div class="hb">${b.n}</div>
+      <div class="hmain"><div class="hc">Passed out</div><div class="hs"><span>Dlr ${r.dealer}</span>${vulTag}</div></div>
+      <div class="hpts"><small>—</small><b>0</b></div></button>`;
+  }
+  return `<button class="hrow" data-a="editBoard" data-v="${b.n}"><div class="hb">${b.n}</div>
+    <div class="hmain"><div class="hc">${contractHTML(b)} <small>by ${b.decl} (${SIDE_LABEL[r.side]})</small><span class="rel ${r.rel>=0?'pos':'neg'}">${relText(r.rel)}</span></div>
+      <div class="hs"><span>Dlr ${r.dealer}</span>${vulTag}<span>${b.tricks} tricks</span><span>Lead ${r.leader}</span></div></div>
+    <div class="hpts"><small>${SIDE_LABEL[r.winSide]}</small><b class="${r.winSide===r.side?'pos':'neg'}">+${fmt(r.points)}</b></div></button>`;
+}
+
+function renderHistory(){
+  const g = S.game;
+  const rows = [...g.boards].sort((a,b) => b.n - a.n).map(b => historyRow(g, b)).join('');
+  const actions = `<div class="hist-actions">
+      <button class="btn" data-a="undo" ${g.undo ? '' : 'disabled'}>↶ Undo${g.undo ? ' ' + esc(g.undo.label) : ''}</button>
+      <button class="btn" data-a="shareMenu">Share summary</button></div>`;
+  return `<main class="wrap hist">${actions}
+    ${g.boards.length ? `<p class="note" style="margin:0 4px 8px">Newest first · tap a board to edit it</p>${rows}` : `<div class="empty">No boards saved yet.</div>`}
+    ${g.status === 'active' && g.boards.length ? `<div style="margin-top:14px"><button class="btn" data-a="finish">🏁 Finish game</button></div>` : ''}
+  </main>`;
+}
+
+function renderSummary(){
+  const g = S.game, t = totals(g);
+  const diff = Math.abs(t.ns - t.ew);
+  const win = t.ns === t.ew ? 'It’s a tie!' : `${t.ns > t.ew ? 'N-S' : 'E-W'} · ${esc(teamName(g, t.ns > t.ew ? 'NS' : 'EW'))} win by ${fmt(diff)}`;
+  return `<main class="wrap hist">
+    <div class="card sum-card">
+      <div class="muted">${esc(dateStr(g.createdAt))} · ${g.boards.length} boards</div>
+      <div class="win">🏆 ${win}</div>
+      <div class="sum-grid">
+        <div><small>N-S · ${esc(teamName(g,'NS'))}</small><b>${fmt(t.ns)}</b></div>
+        <div><small>E-W · ${esc(teamName(g,'EW'))}</small><b>${fmt(t.ew)}</b></div>
+      </div>
+      <div class="stack">
+        <button class="btn primary" data-a="share" data-v="wa">Share to WhatsApp</button>
+        <button class="btn" data-a="share" data-v="copy">Copy summary text</button>
+        <button class="btn" data-a="reopen">↺ Reopen game to add boards</button>
+      </div>
+    </div>
+  </main>`;
+}
+
+// ---------------- summary text ----------------
+function summaryText(g){
+  const t = totals(g);
+  const lines = [`♠ Bridge — ${g.title}`, dateStr(g.createdAt), '',
+    `N-S ${teamName(g,'NS')}: ${fmt(t.ns)}`, `E-W ${teamName(g,'EW')}: ${fmt(t.ew)}`];
+  const diff = Math.abs(t.ns - t.ew), done = g.status === 'completed';
+  if (t.ns === t.ew) lines.push(`${done ? 'Final: tied' : 'Level'} after ${g.boards.length} boards`);
+  else lines.push(`${t.ns > t.ew ? 'N-S' : 'E-W'} ${done ? 'won' : 'lead'} by ${fmt(diff)} after ${g.boards.length} boards`);
+  lines.push('');
+  for (const b of [...g.boards].sort((a,b) => a.n - b.n)){
+    const r = boardResult(b);
+    const head = `B${b.n} (Dlr ${r.dealer}, Vul ${VUL_LABEL[r.vul]})`;
+    if (b.passed) lines.push(`${head} Passed out · 0`);
+    else lines.push(`${head} ${contractText(b)} by ${b.decl} · ${b.tricks} tricks (${relText(r.rel)}) · ${SIDE_LABEL[r.winSide]} +${fmt(r.points)}`);
+  }
+  return lines.join('\n');
+}
+async function copyText(txt){
+  try { await navigator.clipboard.writeText(txt); toast('Summary copied'); }
+  catch(e){
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Summary copied'); } catch(_){ toast('Copy failed'); } ta.remove();
+  }
+}
+
+// ---------------- backup ----------------
+function exportJson(){
+  const data = { app:'bridge-score-tracker', exportedAt:new Date().toISOString(), games:S.games };
+  const name = `bridge-backup-${new Date().toISOString().slice(0,10)}.json`;
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type:'application/json' });
+  const canShareFile = (() => { try { return navigator.canShare && navigator.canShare({ files:[new File([blob], name, { type:'application/json' })] }); } catch(e){ return false; } })();
+  window._backup = { blob, name };
+  openSheet(`<h3>Export backup</h3><p>${S.games.length} game${S.games.length===1?'':'s'} · ${esc(name)}</p>
+    ${canShareFile ? `<button class="btn primary" data-a="backupShare">Share / Save to Files…</button>` : ''}
+    <button class="btn ${canShareFile ? '' : 'primary'}" data-a="backupDownload">Download file</button>
+    <button class="btn" data-a="closeSheet">Cancel</button>`);
+}
+function downloadBlob(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function validGame(g){ return g && typeof g.id === 'string' && Array.isArray(g.boards) && g.ns && g.ew; }
+async function importFile(file){
+  try {
+    const data = JSON.parse(await file.text());
+    const list = Array.isArray(data) ? data : Array.isArray(data.games) ? data.games : [data];
+    let added = 0, updated = 0, skipped = 0;
+    for (const g of list){
+      if (!validGame(g)){ skipped++; continue; }
+      g.draft = g.draft || blankDraft(); g.status = g.status || 'active'; g.title = g.title || 'Imported game';
+      g.updatedAt = g.updatedAt || Date.now(); g.createdAt = g.createdAt || g.updatedAt;
+      const ex = S.games.find(x => x.id === g.id);
+      if (ex && (ex.updatedAt || 0) > g.updatedAt){ skipped++; continue; }
+      await Store.put(g);
+      if (ex){ Object.assign(ex, g); updated++; } else { S.games.push(g); added++; }
+    }
+    render();
+    toast(`Imported: ${added} new, ${updated} updated${skipped ? `, ${skipped} skipped` : ''}`);
+  } catch(e){ console.error(e); toast('That file is not a valid backup'); }
+}
+$('#importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; });
+
+// ---------------- actions ----------------
+function snapshot(label){ S.game.undo = { label, boards:clone(S.game.boards), draft:clone(S.game.draft) }; }
+function setField(k, v){
+  const f = form();
+  if (k === 'level' && v === 'P'){ f.passed = !f.passed; }
+  else { f[k] = v; f.passed = false; }
+  if (!S.edit) persist();
+  render();
+  if (k === 'strain' || k === 'dbl'){                    // bring the tricks row into view
+    const el = document.querySelector('[data-a=tricks][data-v="13"]');
+    if (el) el.scrollIntoView({ block:'nearest', behavior:'smooth' });
+  }
+}
+function openGame(id){
+  const g = S.games.find(x => x.id === id); if (!g) return;
+  S.game = g; S.edit = null; S.view = 'play'; S.tab = g.status === 'completed' ? 'summary' : 'entry';
+  window.scrollTo(0, 0); render();
+}
+function goHome(){ S.view = 'home'; S.game = null; S.edit = null; window.scrollTo(0, 0); render(); }
+function readSetup(){
+  const val = id => ($('#' + id).value || '').trim();
+  return { title: val('f-title'), ns:{ team:val('f-ns-team'), p1:val('f-ns-p1'), p2:val('f-ns-p2') }, ew:{ team:val('f-ew-team'), p1:val('f-ew-p1'), p2:val('f-ew-p2') } };
+}
+function undo(){
+  const g = S.game; if (!g || !g.undo) return;
+  const u = g.undo; g.boards = u.boards; g.draft = u.draft; g.undo = null; S.edit = null;
+  if (g.status === 'completed') g.status = 'active';
+  persist(); S.tab = 'entry'; render(); toast(`Undone: ${u.label}`);
+}
+
+const A = {
+  home: goHome,
+  newGame(){ S.setupMode = 'new'; S.view = 'setup'; window.scrollTo(0,0); render(); setTimeout(() => $('#f-ns-team') && $('#f-ns-team').focus({ preventScroll:true }), 50); },
+  startGame(){
+    const d = readSetup();
+    const g = newGame({ ...d, title: d.title || ('Game · ' + dateStr(Date.now())) });
+    persist(g);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    openGame(g.id);
+  },
+  open: id => openGame(id),
+  gameMenu(id){
+    const g = S.games.find(x => x.id === id); if (!g) return;
+    S.game = g;
+    openSheet(`<h3>${esc(g.title)}</h3>
+      <button class="btn primary" data-a="open" data-v="${id}">Open</button>
+      <button class="btn" data-a="share" data-v="wa">Share to WhatsApp</button>
+      <button class="btn" data-a="share" data-v="copy">Copy summary text</button>
+      <button class="btn danger" data-a="deleteGame">Delete game</button>
+      <button class="btn" data-a="closeSheet">Cancel</button>`);
+  },
+  tab(v){ S.tab = v; window.scrollTo(0, 0); render(); },
+  decl: v => setField('decl', v),
+  level: v => setField('level', v === 'P' ? 'P' : +v),
+  strain: v => setField('strain', v),
+  dbl: v => setField('dbl', +v),
+  tricks: v => setField('tricks', +v),
+  vulMenu(){
+    const f = form(), n = formN(), def = vulFor(n), cur = f.vulOverride;
+    const opt = (v, label) => `<button class="btn ${cur === v ? 'primary' : ''}" data-a="setVul" data-v="${v || ''}">${label}</button>`;
+    openSheet(`<h3>Vulnerability · Board ${n}</h3><p>Standard for this board: <b>${VUL_LABEL[def]}</b>. Override only if your boards differ.</p>
+      ${opt(null, `Automatic (${VUL_LABEL[def]})`)}${opt('None','None vulnerable')}${opt('NS','N-S vulnerable')}${opt('EW','E-W vulnerable')}${opt('Both','Both vulnerable')}`);
+  },
+  setVul(v){ const f = form(); f.vulOverride = v && v !== vulFor(formN()) ? v : null; if (!S.edit) persist(); render(); },
+  saveBoard(){
+    const g = S.game, f = form(), n = formN();
+    const b = cleanBoard(n, f);
+    if (!boardResult(b).complete) return;
+    if (S.edit){
+      snapshot(`edit B${n}`);
+      g.boards = g.boards.map(x => x.n === n ? b : x);
+      S.edit = null; S.tab = 'history';
+      persist(); window.scrollTo(0, 0); render();
+      toast(`Board ${n} updated`, { label:'Undo', fn:undo });
+    } else {
+      snapshot(`Board ${n}`);
+      g.boards.push(b); g.boards.sort((a,c) => a.n - c.n);
+      g.draft = blankDraft();
+      persist(); window.scrollTo(0, 0); render();
+      if (navigator.vibrate) navigator.vibrate(15);
+      toast(`Board ${n} saved · next: Board ${n+1}`, { label:'Undo', fn:undo });
+    }
+  },
+  editBoard(v){
+    const n = +v, b = S.game.boards.find(x => x.n === n); if (!b) return;
+    if (S.game.status === 'completed'){ toast('Reopen the game to edit boards'); return; }
+    S.edit = { n, form:{ ...blankDraft(), ...clone(b) } }; delete S.edit.form.n;
+    S.tab = 'entry'; window.scrollTo(0, 0); render();
+  },
+  cancelEdit(){ S.edit = null; render(); },
+  undo,
+  playMenu(){
+    const g = S.game, done = g.status === 'completed';
+    openSheet(`<h3>${esc(g.title)}</h3>
+      <button class="btn" data-a="share" data-v="wa">Share to WhatsApp</button>
+      ${navigator.share ? `<button class="btn" data-a="share" data-v="native">Share…</button>` : ''}
+      <button class="btn" data-a="share" data-v="copy">Copy summary text</button>
+      <button class="btn" data-a="editNames">Edit names</button>
+      ${done ? `<button class="btn" data-a="reopen">↺ Reopen game</button>` : `<button class="btn" data-a="finish">🏁 Finish game</button>`}
+      <button class="btn danger" data-a="deleteGame">Delete game</button>
+      <button class="btn" data-a="closeSheet">Close</button>`);
+  },
+  shareMenu(){
+    openSheet(`<h3>Share summary</h3>
+      <button class="btn primary" data-a="share" data-v="wa">Share to WhatsApp</button>
+      ${navigator.share ? `<button class="btn" data-a="share" data-v="native">Share…</button>` : ''}
+      <button class="btn" data-a="share" data-v="copy">Copy summary text</button>
+      <button class="btn" data-a="closeSheet">Cancel</button>`);
+  },
+  share(v){
+    const txt = summaryText(S.game);
+    if (v === 'wa') window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+    else if (v === 'native') navigator.share({ title:S.game.title, text:txt }).catch(() => {});
+    else copyText(txt);
+  },
+  editNames(){ S.setupMode = 'edit'; S.view = 'setup'; window.scrollTo(0,0); render(); },
+  backToPlay(){ S.view = 'play'; render(); },
+  saveNames(){
+    const d = readSetup(), g = S.game;
+    g.title = d.title || g.title; g.ns = d.ns; g.ew = d.ew;
+    persist(); S.view = 'play'; render(); toast('Names saved');
+  },
+  async finish(){
+    if (!await askConfirm('Finish this game?', 'You can reopen it later to add or edit boards.', 'Finish game')) return;
+    S.game.status = 'completed'; S.edit = null; S.tab = 'summary'; persist(); window.scrollTo(0,0); render();
+  },
+  reopen(){ S.game.status = 'active'; S.tab = 'entry'; persist(); render(); toast('Game reopened'); },
+  async deleteGame(){
+    const g = S.game;
+    if (!await askConfirm('Delete this game?', `“${g.title}” and its ${g.boards.length} boards will be removed from this device. This can’t be undone.`, 'Delete', true)) return;
+    await Store.del(g.id); S.games = S.games.filter(x => x.id !== g.id); goHome(); toast('Game deleted');
+  },
+  confirm(v){ const r = confirmResolve; confirmResolve = null; closeSheet(); r && r(v === '1'); },
+  theme(v){ Settings.set('theme', v); applyTheme(); render(); },
+  wake(){ Settings.set('wake', !Settings.get('wake')); render(); },
+  exportJson,
+  backupShare(){ const { blob, name } = window._backup; navigator.share({ files:[new File([blob], name, { type:'application/json' })], title:name }).catch(() => {}); },
+  backupDownload(){ const { blob, name } = window._backup; downloadBlob(blob, name); },
+  importJson(){ $('#importFile').click(); },
+  closeSheet,
+};
+const KEEP_SHEET = new Set(['confirm']);
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
+  const a = el.dataset.a; if (!A[a]) return;
+  if (el.closest('.sheet') && !KEEP_SHEET.has(a)) closeSheet();
+  A[a](el.dataset.v, el, e);
+});
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.gcard')){ e.preventDefault(); e.target.click(); }
+});
+
+// ---------------- boot ----------------
+applyTheme();
+Store.all().then(list => { S.games = (list || []).filter(validGame); render(); })
+  .catch(e => { console.error(e); S.games = []; render(); });
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  window.addEventListener('load', () => {
+    const hadController = !!navigator.serviceWorker.controller;   // false on first install
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w && w.addEventListener('statechange', () => {
+          if (w.state === 'activated' && hadController) toast('App updated', { label:'Reload', fn:() => location.reload() });
+        });
+      });
+    }).catch(e => console.warn('SW registration failed', e));
+  });
+}
+</script>
+</body>
+</html>
